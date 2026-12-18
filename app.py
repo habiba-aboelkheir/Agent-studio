@@ -3,7 +3,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
-app = FastAPI(title="Offline Multi-Agent Post Critic")
+app = FastAPI(title="Offline Idea-to-Brief Multi-Agent")
 
 app.add_middleware(
     CORSMiddleware,
@@ -15,7 +15,7 @@ app.add_middleware(
 
 class RunRequest(BaseModel):
     idea: str
-    audience: str = "Engineers & Builders"
+    audience: str = "Early-stage builders"
     max_retries: int = 2
 
 
@@ -30,118 +30,148 @@ class AgentStep(BaseModel):
 
 class RunResponse(BaseModel):
     mode: str
-    angles: List[str]
-    final_post: str
+    drafts: List[str]
+    pros: List[str]
+    best_for: List[str]
+    not_for: List[str]
+    risks: List[str]
+    final_brief: str
     steps: List[AgentStep]
 
 
-CLICHES = [
-    "game changer",
-    "change everything",
-    "let me know your thoughts",
-    "excited to share",
-    "revolutionize",
-    "synergy",
-]
-
-
-def angle_agent(idea: str, audience: str) -> List[str]:
+def framing_agent(idea: str, audience: str) -> List[str]:
     clean = idea.strip()
     return [
-        f"Contrarian take: Why '{clean}' breaks without strict handoffs",
-        f"Field note: Real tradeoff when shipping '{clean}' for {audience}",
-        f"Checklist: 3 guardrails before trusting '{clean}'",
+        f"Lean MVP: A 2-week version of '{clean}' focused on one core workflow.",
+        f"Guided Assistant: '{clean}' with templates, checklists, and clear next steps.",
+        f"Team Edition: '{clean}' with shared history, roles, and exportable briefs.",
     ]
 
 
-def draft_agent(idea: str, audience: str, angle: str, attempt: int, feedback: str) -> str:
+def fit_agent(idea: str, audience: str) -> tuple[List[str], List[str], List[str]]:
+    clean = idea.strip()
+    pros = [
+        f"Cuts time from raw idea to structured scope for {clean}.",
+        "Forces trade-off clarity before writing heavy code.",
+        "Produces a shareable summary for teammates or stakeholders.",
+    ]
+    best_for = [
+        f"{audience} validating a concept fast",
+        "Solo founders preparing a pitch or PRD",
+        "Product managers comparing 2-3 directions",
+    ]
+    not_for = [
+        "Teams needing live market data or verified legal/financial numbers",
+        "Projects already locked into a strict enterprise spec",
+        "Users looking for automated execution rather than planning",
+    ]
+    return pros, best_for, not_for
+
+
+def draft_brief_agent(
+    idea: str,
+    audience: str,
+    drafts: List[str],
+    pros: List[str],
+    best_for: List[str],
+    not_for: List[str],
+    attempt: int,
+    feedback: str,
+) -> str:
     clean = idea.strip()
     if attempt == 1:
         return (
-            f"Excited to share a quick thought on {clean}. "
-            f"It's honestly a game changer that can change everything for {audience}. "
-            f"Let me know your thoughts!"
+            f"Idea: {clean}\n"
+            f"Draft: Build a tool for {clean} that does everything for everyone.\n"
+            f"Pros: Good idea, very flexible."
         )
 
-    if attempt == 2:
-        return (
-            f"{angle}.\n\n"
-            f"For {audience}, treating {clean} as one giant prompt fails fast.\n"
-            f"Splitting it into Angle -> Draft -> Critic keeps outputs grounded.\n\n"
-            f"What guardrail do you enforce before shipping?"
-        )
+    risks_line = "Validate willingness to pay and distribution channel before scaling."
+    if feedback:
+        risks_line = f"Addressed critique ({feedback}) -> Narrow scope to {drafts[0]}"
 
     return (
-        f"Stop shipping single-prompt demos for {clean}.\n\n"
-        f"Target: {audience}\n"
-        f"- Angle Agent picks the hook\n"
-        f"- Draft Agent writes a tight thesis\n"
-        f"- Critic Agent blocks fluff & weak CTAs\n\n"
-        f"Tradeoff: extra latency, way fewer generic posts.\n\n"
-        f"Which step fails most in your workflows: retrieval, routing, or evals?"
+        f"Idea Brief: {clean}\n"
+        f"Recommended Draft: {drafts[0]}\n\n"
+        f"Key Pros:\n" + "\n".join(f"- {p}" for p in pros) + "\n\n"
+        f"Best For:\n" + "\n".join(f"- {b}" for b in best_for) + "\n\n"
+        f"Not Ideal For:\n" + "\n".join(f"- {n}" for n in not_for) + "\n\n"
+        f"Main Risk / Next Check:\n- {risks_line}\n"
+        f"Validation Question: Who will test this in the next 48 hours and what replaces it today?"
     )
 
 
-def critic_agent(post: str) -> tuple[bool, int, str]:
-    lower = post.lower()
+def critic_agent(brief: str, attempt: int) -> tuple[bool, int, str]:
     issues: List[str] = []
-
-    found_cliches = [c for c in CLICHES if c in lower]
-    if found_cliches:
-        issues.append(f"remove clichés ({', '.join(found_cliches)})")
-
-    if "?" not in post:
-        issues.append("add a specific closing question/CTA")
-
-    word_count = len(post.split())
-    if word_count < 35:
-        issues.append("add concrete technical context/tradeoff")
+    if "Not Ideal For:" not in brief:
+        issues.append("missing anti-persona (who it is NOT for)")
+    if "Main Risk" not in brief:
+        issues.append("missing primary risk & validation step")
+    if attempt == 1 and len(brief.splitlines()) < 8:
+        issues.append("draft is too vague; add scope, audience fit, and trade-offs")
 
     if not issues:
-        return True, 9, "APPROVED — sharp hook, concrete framing, clear CTA."
+        return True, 9, "APPROVED — clear drafts, pros, fit boundaries, and validation check."
 
-    score = max(3, 8 - len(issues) * 2)
+    score = max(4, 8 - len(issues) * 2)
     return False, score, "; ".join(issues)
 
 
 @app.post("/api/run", response_model=RunResponse)
 def run_agents(req: RunRequest):
-    idea = (req.idea or "AI Agents").strip()
+    idea = (req.idea or "AI Idea Evaluator").strip()
     audience = (req.audience or "Builders").strip()
     max_retries = max(0, min(3, req.max_retries))
 
-    angles = angle_agent(idea, audience)
+    drafts = framing_agent(idea, audience)
+    pros, best_for, not_for = fit_agent(idea, audience)
+    risks = [
+        "Solving a nice-to-have problem with weak urgency",
+        "Over-engineering before confirming real user workflow",
+        "Unclear differentiation vs. existing spreadsheets/docs",
+    ]
+
     steps: List[AgentStep] = [
         AgentStep(
-            agent="Angle Agent",
-            role="Generates 3 distinct hooks",
+            agent="Framing Agent",
+            role="Generates initial idea drafts",
             attempt=1,
             status="approved",
-            output="\n".join(f"- {a}" for a in angles),
-        )
+            output="\n".join(f"- {d}" for d in drafts),
+        ),
+        AgentStep(
+            agent="Fit & Value Agent",
+            role="Extracts pros, best-fit, and exclusions",
+            attempt=1,
+            status="approved",
+            output=(
+                "Pros:\n" + "\n".join(f"- {p}" for p in pros) + "\n"
+                "Best for:\n" + "\n".join(f"- {b}" for b in best_for) + "\n"
+                "Not for:\n" + "\n".join(f"- {n}" for n in not_for)
+            ),
+        ),
     ]
 
     feedback = ""
-    final_post = ""
-    chosen_angle = angles[0]
+    final_brief = ""
 
     for attempt in range(1, max_retries + 2):
-        draft = draft_agent(idea, audience, chosen_angle, attempt, feedback)
+        brief = draft_brief_agent(idea, audience, drafts, pros, best_for, not_for, attempt, feedback)
         steps.append(
             AgentStep(
-                agent="Draft Agent",
-                role="Drafts & revises post",
+                agent="Brief Agent",
+                role="Drafts & refines structured brief",
                 attempt=attempt,
                 status="drafted",
-                output=draft,
+                output=brief,
             )
         )
 
-        approved, score, critique_msg = critic_agent(draft)
+        approved, score, critique_msg = critic_agent(brief, attempt)
         steps.append(
             AgentStep(
                 agent="Critic Agent",
-                role="Enforces anti-fluff & CTA rules",
+                role="Checks scope, anti-persona & risks",
                 attempt=attempt,
                 status="approved" if approved else "rejected",
                 output=f"{'APPROVED' if approved else 'REJECTED'} (score: {score}/10)",
@@ -149,14 +179,18 @@ def run_agents(req: RunRequest):
             )
         )
 
-        final_post = draft
+        final_brief = brief
         if approved:
             break
         feedback = critique_msg
 
     return RunResponse(
-        mode="offline-rules-engine",
-        angles=angles,
-        final_post=final_post,
+        mode="offline-idea-evaluator",
+        drafts=drafts,
+        pros=pros,
+        best_for=best_for,
+        not_for=not_for,
+        risks=risks,
+        final_brief=final_brief,
         steps=steps,
     )

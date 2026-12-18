@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Offline Agentic Post Critic</title>
+  <title>Idea-to-Brief Multi-Agent</title>
   <style>
     :root {
       --bg: #06080e;
@@ -26,7 +26,7 @@
         var(--bg);
       padding: 28px 18px 60px;
     }
-    .wrap { max-width: 1080px; margin: 0 auto; }
+    .wrap { max-width: 1120px; margin: 0 auto; }
     .top {
       display: flex; justify-content: space-between; align-items: center; gap: 12px;
       margin-bottom: 22px; flex-wrap: wrap;
@@ -91,8 +91,8 @@
   <div class="wrap">
     <div class="top">
       <div>
-        <h1>Multi-Agent Post Critic</h1>
-        <div class="sub">100% Offline · Angle → Draft → Critic rejection loop</div>
+        <h1>Idea-to-Brief Multi-Agent</h1>
+        <div class="sub">100% Offline · Drafts, Pros, Fit & Anti-Fit, Critic loop</div>
       </div>
       <div id="modeBadge" class="badge">Backend: idle</div>
     </div>
@@ -100,12 +100,12 @@
     <div class="grid">
       <div class="card">
         <label>Raw Idea</label>
-        <textarea id="idea" rows="3">Why multi-agent handoffs beat single prompts</textarea>
+        <textarea id="idea" rows="3">AI habit tracker for freelancers with weekly burn-out checks</textarea>
 
         <div class="row">
           <div>
-            <label>Target Audience</label>
-            <input id="audience" value="Software Engineers" />
+            <label>Primary Audience</label>
+            <input id="audience" value="Freelancers" />
           </div>
           <div>
             <label>Max Retries</label>
@@ -113,14 +113,14 @@
           </div>
         </div>
 
-        <button id="runBtn" onclick="runWorkflow()">Run Agent Pipeline</button>
+        <button id="runBtn" onclick="runWorkflow()">Evaluate Idea</button>
 
         <div class="final-box">
-          <label>Final Approved Post</label>
+          <label>Final Approved Brief</label>
           <div class="step">
-            <pre id="finalPost">Click "Run Agent Pipeline" to execute.</pre>
+            <pre id="finalPost">Click "Evaluate Idea" to run the agents.</pre>
           </div>
-          <button class="copy-btn" onclick="copyPost()">Copy Post for LinkedIn</button>
+          <button class="copy-btn" onclick="copyPost()">Copy Brief</button>
           <div id="toast" class="toast"></div>
         </div>
       </div>
@@ -143,7 +143,7 @@
       const toast = document.getElementById("toast");
 
       btn.disabled = true;
-      btn.textContent = "Agents working...";
+      btn.textContent = "Agents evaluating...";
       toast.textContent = "";
       stepsEl.innerHTML = '<div class="step"><pre>Running handoffs...</pre></div>';
 
@@ -159,7 +159,7 @@
         });
         const data = await res.json();
         badge.textContent = `Mode: ${data.mode}`;
-        finalEl.textContent = data.final_post;
+        finalEl.textContent = data.final_brief;
 
         stepsEl.innerHTML = data.steps.map(s => `
           <div class="step">
@@ -173,10 +173,10 @@
         `).join("");
       } catch (err) {
         badge.textContent = "Backend: offline";
-        stepsEl.innerHTML = `<div class="step"><pre style="color:#fda4af">Could not reach http://127.0.0.1:8000 — run uvicorn first.</pre></div>`;
+        stepsEl.innerHTML = `<div class="step"><pre style="color:#fda4af">Could not reach http://127.0.0.1:8000 — check uvicorn terminal.</pre></div>`;
       } finally {
         btn.disabled = false;
-        btn.textContent = "Run Agent Pipeline";
+        btn.textContent = "Evaluate Idea";
       }
     }
 
