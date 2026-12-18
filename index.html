@@ -1,0 +1,202 @@
+<!doctype html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Offline Agentic Post Critic</title>
+  <style>
+    :root {
+      --bg: #06080e;
+      --panel: rgba(15, 23, 42, 0.82);
+      --border: rgba(148, 163, 184, 0.16);
+      --text: #e5e7eb;
+      --muted: #94a3b8;
+      --accent: #7c3aed;
+      --accent-2: #06b6d4;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      color: var(--text);
+      background:
+        radial-gradient(900px 500px at 12% -10%, rgba(124, 58, 237, 0.30), transparent 60%),
+        radial-gradient(750px 480px at 92% 8%, rgba(6, 182, 212, 0.18), transparent 55%),
+        var(--bg);
+      padding: 28px 18px 60px;
+    }
+    .wrap { max-width: 1080px; margin: 0 auto; }
+    .top {
+      display: flex; justify-content: space-between; align-items: center; gap: 12px;
+      margin-bottom: 22px; flex-wrap: wrap;
+    }
+    .badge {
+      font-size: 12px; padding: 6px 12px; border-radius: 999px;
+      border: 1px solid var(--border); background: rgba(2, 6, 23, 0.75); color: #cbd5e1;
+    }
+    h1 { margin: 0; font-size: 26px; letter-spacing: -0.02em; }
+    .sub { color: var(--muted); font-size: 14px; margin-top: 4px; }
+    .grid { display: grid; grid-template-columns: 1.05fr 1.25fr; gap: 18px; }
+    @media (max-width: 880px) { .grid { grid-template-columns: 1fr; } }
+    .card {
+      background: var(--panel);
+      backdrop-filter: blur(14px);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 18px;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.4);
+    }
+    label { display: block; font-size: 12px; color: var(--muted); margin: 12px 0 6px; }
+    input, textarea {
+      width: 100%; border-radius: 12px; border: 1px solid var(--border);
+      background: rgba(2, 6, 23, 0.75); color: var(--text); padding: 11px 12px;
+      font-size: 14px; outline: none;
+    }
+    input:focus, textarea:focus { border-color: var(--accent-2); }
+    .row { display: grid; grid-template-columns: 1fr 120px; gap: 10px; }
+    button {
+      margin-top: 14px; width: 100%; border: 0; border-radius: 12px;
+      padding: 12px 16px; font-weight: 600; font-size: 14px; color: white; cursor: pointer;
+      background: linear-gradient(135deg, var(--accent), var(--accent-2));
+    }
+    button:disabled { opacity: 0.6; cursor: not-allowed; }
+    .steps { display: flex; flex-direction: column; gap: 10px; }
+    .step {
+      border: 1px solid var(--border); border-radius: 14px; padding: 12px 14px;
+      background: rgba(2, 6, 23, 0.6);
+    }
+    .step-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+    .pill {
+      font-size: 11px; padding: 3px 9px; border-radius: 999px; font-weight: 600;
+      text-transform: uppercase;
+    }
+    .pill.approved, .pill.drafted { background: rgba(16, 185, 129, 0.16); color: #6ee7b7; }
+    .pill.rejected { background: rgba(244, 63, 94, 0.18); color: #fda4af; }
+    pre {
+      margin: 8px 0 0; white-space: pre-wrap; font-family: inherit;
+      font-size: 13px; line-height: 1.5; color: #dbeafe;
+    }
+    .fb { margin-top: 6px; font-size: 12px; color: #fda4af; }
+    .final-box { margin-top: 14px; }
+    .copy-btn {
+      margin-top: 10px;
+      background: rgba(30, 41, 59, 0.9);
+      border: 1px solid var(--border);
+    }
+    .toast { font-size: 12px; color: #6ee7b7; margin-top: 6px; min-height: 16px; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="top">
+      <div>
+        <h1>Multi-Agent Post Critic</h1>
+        <div class="sub">100% Offline · Angle → Draft → Critic rejection loop</div>
+      </div>
+      <div id="modeBadge" class="badge">Backend: idle</div>
+    </div>
+
+    <div class="grid">
+      <div class="card">
+        <label>Raw Idea</label>
+        <textarea id="idea" rows="3">Why multi-agent handoffs beat single prompts</textarea>
+
+        <div class="row">
+          <div>
+            <label>Target Audience</label>
+            <input id="audience" value="Software Engineers" />
+          </div>
+          <div>
+            <label>Max Retries</label>
+            <input id="retries" type="number" min="0" max="3" value="2" />
+          </div>
+        </div>
+
+        <button id="runBtn" onclick="runWorkflow()">Run Agent Pipeline</button>
+
+        <div class="final-box">
+          <label>Final Approved Post</label>
+          <div class="step">
+            <pre id="finalPost">Click "Run Agent Pipeline" to execute.</pre>
+          </div>
+          <button class="copy-btn" onclick="copyPost()">Copy Post for LinkedIn</button>
+          <div id="toast" class="toast"></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <label style="margin-top:0">Agent Handoff Trace</label>
+        <div id="steps" class="steps">
+          <div class="step"><pre style="color:#94a3b8">Waiting for execution...</pre></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    async function runWorkflow() {
+      const btn = document.getElementById("runBtn");
+      const stepsEl = document.getElementById("steps");
+      const finalEl = document.getElementById("finalPost");
+      const badge = document.getElementById("modeBadge");
+      const toast = document.getElementById("toast");
+
+      btn.disabled = true;
+      btn.textContent = "Agents working...";
+      toast.textContent = "";
+      stepsEl.innerHTML = '<div class="step"><pre>Running handoffs...</pre></div>';
+
+      try {
+        const res = await fetch("http://127.0.0.1:8000/api/run", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            idea: document.getElementById("idea").value,
+            audience: document.getElementById("audience").value,
+            max_retries: Number(document.getElementById("retries").value || 2)
+          })
+        });
+        const data = await res.json();
+        badge.textContent = `Mode: ${data.mode}`;
+        finalEl.textContent = data.final_post;
+
+        stepsEl.innerHTML = data.steps.map(s => `
+          <div class="step">
+            <div class="step-head">
+              <strong>${s.agent} <span style="color:#94a3b8;font-weight:400">· try #${s.attempt}</span></strong>
+              <span class="pill ${s.status}">${s.status}</span>
+            </div>
+            <pre>${escapeHtml(s.output)}</pre>
+            ${s.feedback ? `<div class="fb">Critic feedback: ${escapeHtml(s.feedback)}</div>` : ""}
+          </div>
+        `).join("");
+      } catch (err) {
+        badge.textContent = "Backend: offline";
+        stepsEl.innerHTML = `<div class="step"><pre style="color:#fda4af">Could not reach http://127.0.0.1:8000 — run uvicorn first.</pre></div>`;
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Run Agent Pipeline";
+      }
+    }
+
+    async function copyPost() {
+      const text = document.getElementById("finalPost").textContent;
+      const toast = document.getElementById("toast");
+      try {
+        await navigator.clipboard.writeText(text);
+        toast.textContent = "Copied to clipboard.";
+      } catch {
+        toast.textContent = "Select and copy manually.";
+      }
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;");
+    }
+  </script>
+</body>
+</html>
