@@ -92,9 +92,9 @@
     <div class="top">
       <div>
         <h1>Idea-to-Brief Multi-Agent</h1>
-        <div class="sub">100% Offline · Drafts, Pros, Fit & Anti-Fit, Critic loop</div>
+        <div class="sub">100% Browser-Offline · Drafts, Pros, Fit & Anti-Fit, Critic loop</div>
       </div>
-      <div id="modeBadge" class="badge">Backend: idle</div>
+      <div id="modeBadge" class="badge">Engine: browser-rules (no API)</div>
     </div>
 
     <div class="grid">
@@ -135,7 +135,87 @@
   </div>
 
   <script>
-    async function runWorkflow() {
+    function framingAgent(idea, audience) {
+      return [
+        `Lean MVP: A 2-week version of '${idea}' focused on one core workflow.`,
+        `Guided Assistant: '${idea}' with templates, checklists, and clear next steps.`,
+        `Team Edition: '${idea}' with shared history, roles, and exportable briefs.`
+      ];
+    }
+
+    function fitAgent(idea, audience) {
+      return {
+        pros: [
+          `Cuts time from raw idea to structured scope for ${idea}.`,
+          "Forces trade-off clarity before writing heavy code.",
+          "Produces a shareable summary for teammates or stakeholders."
+        ],
+        bestFor: [
+          `${audience} validating a concept fast`,
+          "Solo founders preparing a pitch or PRD",
+          "Product managers comparing 2-3 directions"
+        ],
+        notFor: [
+          "Teams needing live market data or verified legal/financial numbers",
+          "Projects already locked into a strict enterprise spec",
+          "Users looking for automated execution rather than planning"
+        ]
+      };
+    }
+
+    function draftBriefAgent(idea, audience, drafts, fit, attempt, feedback) {
+      if (attempt === 1) {
+        return [
+          `Idea: ${idea}`,
+          `Draft: Build a tool for ${idea} that does everything for everyone.`,
+          "Pros: Good idea, very flexible."
+        ].join("\n");
+      }
+
+      const riskLine = feedback
+        ? `Addressed critique (${feedback}) -> Narrow scope to ${drafts[0]}`
+        : "Validate willingness to pay and distribution channel before scaling.";
+
+      return [
+        `Idea Brief: ${idea}`,
+        `Recommended Draft: ${drafts[0]}`,
+        "",
+        "Key Pros:",
+        ...fit.pros.map(p => `- ${p}`),
+        "",
+        "Best For:",
+        ...fit.bestFor.map(b => `- ${b}`),
+        "",
+        "Not Ideal For:",
+        ...fit.notFor.map(n => `- ${n}`),
+        "",
+        "Main Risk / Next Check:",
+        `- ${riskLine}`,
+        "Validation Question: Who will test this in the next 48 hours and what replaces it today?"
+      ].join("\n");
+    }
+
+    function criticAgent(brief, attempt) {
+      const issues = [];
+      if (!brief.includes("Not Ideal For:")) issues.push("missing anti-persona (who it is NOT for)");
+      if (!brief.includes("Main Risk")) issues.push("missing primary risk & validation step");
+      if (attempt === 1 && brief.split("\n").length < 8) {
+        issues.push("draft is too vague; add scope, audience fit, and trade-offs");
+      }
+
+      if (issues.length === 0) {
+        return { approved: true, score: 9, feedback: null, output: "APPROVED (score: 9/10)" };
+      }
+      const score = Math.max(4, 8 - issues.length * 2);
+      return {
+        approved: false,
+        score,
+        feedback: issues.join("; "),
+        output: `REJECTED (score: ${score}/10)`
+      };
+    }
+
+    function runWorkflow() {
       const btn = document.getElementById("runBtn");
       const stepsEl = document.getElementById("steps");
       const finalEl = document.getElementById("finalPost");
@@ -145,39 +225,77 @@
       btn.disabled = true;
       btn.textContent = "Agents evaluating...";
       toast.textContent = "";
-      stepsEl.innerHTML = '<div class="step"><pre>Running handoffs...</pre></div>';
 
-      try {
-        const res = await fetch("http://127.0.0.1:8000/api/run", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            idea: document.getElementById("idea").value,
-            audience: document.getElementById("audience").value,
-            max_retries: Number(document.getElementById("retries").value || 2)
-          })
+      const idea = (document.getElementById("idea").value || "AI Idea Evaluator").trim();
+      const audience = (document.getElementById("audience").value || "Builders").trim();
+      const maxRetries = Math.max(0, Math.min(3, Number(document.getElementById("retries").value || 2)));
+
+      const drafts = framingAgent(idea, audience);
+      const fit = fitAgent(idea, audience);
+
+      const steps = [
+        {
+          agent: "Framing Agent",
+          attempt: 1,
+          status: "approved",
+          output: drafts.map(d => `- ${d}`).join("\n"),
+          feedback: null
+        },
+        {
+          agent: "Fit & Value Agent",
+          attempt: 1,
+          status: "approved",
+          output: [
+            "Pros:", ...fit.pros.map(p => `- ${p}`),
+            "Best for:", ...fit.bestFor.map(b => `- ${b}`),
+            "Not for:", ...fit.notFor.map(n => `- ${n}`)
+          ].join("\n"),
+          feedback: null
+        }
+      ];
+
+      let feedback = "";
+      let finalBrief = "";
+
+      for (let attempt = 1; attempt <= maxRetries + 1; attempt++) {
+        const brief = draftBriefAgent(idea, audience, drafts, fit, attempt, feedback);
+        steps.push({
+          agent: "Brief Agent",
+          attempt,
+          status: "drafted",
+          output: brief,
+          feedback: null
         });
-        const data = await res.json();
-        badge.textContent = `Mode: ${data.mode}`;
-        finalEl.textContent = data.final_brief;
 
-        stepsEl.innerHTML = data.steps.map(s => `
-          <div class="step">
-            <div class="step-head">
-              <strong>${s.agent} <span style="color:#94a3b8;font-weight:400">· try #${s.attempt}</span></strong>
-              <span class="pill ${s.status}">${s.status}</span>
-            </div>
-            <pre>${escapeHtml(s.output)}</pre>
-            ${s.feedback ? `<div class="fb">Critic feedback: ${escapeHtml(s.feedback)}</div>` : ""}
-          </div>
-        `).join("");
-      } catch (err) {
-        badge.textContent = "Backend: offline";
-        stepsEl.innerHTML = `<div class="step"><pre style="color:#fda4af">Could not reach http://127.0.0.1:8000 — check uvicorn terminal.</pre></div>`;
-      } finally {
-        btn.disabled = false;
-        btn.textContent = "Evaluate Idea";
+        const critique = criticAgent(brief, attempt);
+        steps.push({
+          agent: "Critic Agent",
+          attempt,
+          status: critique.approved ? "approved" : "rejected",
+          output: critique.output,
+          feedback: critique.feedback
+        });
+
+        finalBrief = brief;
+        if (critique.approved) break;
+        feedback = critique.feedback;
       }
+
+      badge.textContent = "Mode: browser-rules-engine";
+      finalEl.textContent = finalBrief;
+      stepsEl.innerHTML = steps.map(s => `
+        <div class="step">
+          <div class="step-head">
+            <strong>${s.agent} <span style="color:#94a3b8;font-weight:400">· try #${s.attempt}</span></strong>
+            <span class="pill ${s.status}">${s.status}</span>
+          </div>
+          <pre>${escapeHtml(s.output)}</pre>
+          ${s.feedback ? `<div class="fb">Critic feedback: ${escapeHtml(s.feedback)}</div>` : ""}
+        </div>
+      `).join("");
+
+      btn.disabled = false;
+      btn.textContent = "Evaluate Idea";
     }
 
     async function copyPost() {
